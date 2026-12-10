@@ -3,6 +3,44 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const userButton = document.getElementById("user-button");
+  const userButtonLabel = document.getElementById("user-button-label");
+  const loginModal = document.getElementById("login-modal");
+  const loginForm = document.getElementById("login-form");
+  const loginMessage = document.getElementById("login-message");
+  const closeLoginButton = document.getElementById("close-login");
+  const signupContainer = document.getElementById("signup-container");
+  let teacherCredentials = null;
+
+  function authorizationHeaders() {
+    if (!teacherCredentials) {
+      return {};
+    }
+
+    return {
+      Authorization: `Basic ${btoa(
+        `${teacherCredentials.username}:${teacherCredentials.password}`
+      )}`,
+    };
+  }
+
+  function setLoginState(credentials) {
+    teacherCredentials = credentials;
+    userButtonLabel.textContent = credentials ? "Log out" : "Teacher login";
+    signupContainer.classList.toggle("hidden", !credentials);
+    fetchActivities();
+  }
+
+  function showLoginModal() {
+    loginModal.classList.remove("hidden");
+    document.getElementById("username").focus();
+  }
+
+  function hideLoginModal() {
+    loginModal.classList.add("hidden");
+    loginMessage.classList.add("hidden");
+    loginForm.reset();
+  }
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -21,7 +59,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const spotsLeft =
           details.max_participants - details.participants.length;
 
-        // Create participants HTML with delete icons instead of bullet points
+        // Create participants HTML with delete icons for logged-in teachers
         const participantsHTML =
           details.participants.length > 0
             ? `<div class="participants-section">
@@ -30,7 +68,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span>${
+                        teacherCredentials
+                          ? `<button class="delete-btn" data-activity="${name}" data-email="${email}" aria-label="Unregister ${email}">❌</button>`
+                          : ""
+                      }</li>`
                   )
                   .join("")}
               </ul>
@@ -80,6 +122,7 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/unregister?email=${encodeURIComponent(email)}`,
         {
           method: "DELETE",
+          headers: authorizationHeaders(),
         }
       );
 
@@ -124,6 +167,7 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/signup?email=${encodeURIComponent(email)}`,
         {
           method: "POST",
+          headers: authorizationHeaders(),
         }
       );
 
@@ -152,6 +196,63 @@ document.addEventListener("DOMContentLoaded", () => {
       messageDiv.className = "error";
       messageDiv.classList.remove("hidden");
       console.error("Error signing up:", error);
+    }
+  });
+
+  userButton.addEventListener("click", () => {
+    if (teacherCredentials) {
+      setLoginState(null);
+      messageDiv.textContent = "Logged out";
+      messageDiv.className = "success";
+      messageDiv.classList.remove("hidden");
+      setTimeout(() => messageDiv.classList.add("hidden"), 5000);
+      return;
+    }
+
+    showLoginModal();
+  });
+
+  closeLoginButton.addEventListener("click", hideLoginModal);
+
+  loginModal.addEventListener("click", (event) => {
+    if (event.target === loginModal) {
+      hideLoginModal();
+    }
+  });
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const credentials = {
+      username: document.getElementById("username").value,
+      password: document.getElementById("password").value,
+    };
+
+    try {
+      const response = await fetch("/login", {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${btoa(
+            `${credentials.username}:${credentials.password}`
+          )}`,
+        },
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        loginMessage.textContent = result.detail || "Login failed";
+        loginMessage.className = "error";
+        loginMessage.classList.remove("hidden");
+        return;
+      }
+
+      setLoginState(credentials);
+      hideLoginModal();
+    } catch (error) {
+      loginMessage.textContent = "Login failed. Please try again.";
+      loginMessage.className = "error";
+      loginMessage.classList.remove("hidden");
+      console.error("Error logging in:", error);
     }
   });
 
